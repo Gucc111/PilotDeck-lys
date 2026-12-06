@@ -1,6 +1,6 @@
 import type { ProfileConfig, ProfileRole, TeamConfig } from './api';
 import { newRequestToken } from './api';
-export type ProfileDraft = { kind: 'profile'; role: ProfileRole; id?: string; config: ProfileConfig; requestToken: string; submitted?: boolean; addToTeam?: boolean; replaceProfileId?: string };
+export type ProfileDraft = { kind: 'profile'; role: ProfileRole; id?: string; config: ProfileConfig; requestToken: string; submitted?: boolean; sandboxText?: string; addToTeam?: boolean; replaceProfileId?: string };
 export type TeamDraft = { kind: 'team'; id?: string; config: TeamConfig; requestToken: string; submitted?: boolean };
 export type LibraryDrafts = { profile?: ProfileDraft; team?: TeamDraft };
 export const DRAFT_KEY = 'pilotdeck:team-library:drafts:v1';

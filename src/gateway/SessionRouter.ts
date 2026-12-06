@@ -1,4 +1,4 @@
-import type { AgentSession } from "../agent/index.js";
+import type { GatewayAgentSession as AgentSession } from "../sandbox/session.js";
 import type { CanonicalMessage } from "../model/index.js";
 import type { AgentCancelSteerResult, AgentSteerResult } from "../agent/session/SteerMailbox.js";
 import type { GatewaySessionInfo, ListSessionsInput, ListSessionsResult } from "./protocol/types.js";
@@ -85,6 +85,7 @@ export class SessionRouter {
     const cached = this.sessions.get(context.sessionKey);
     if (cached) {
       cached.context = mergeSessionContext(cached.context, context);
+      if ('isDisposed' in cached.session && typeof cached.session.isDisposed === 'function' && cached.session.isDisposed()) cached.dirtyReason = 'mcp_released';
       if (cached.dirtyReason && this.options.recreateSession && (await this.options.canRecreateSession?.(context, cached.dirtyReason) ?? true)) {
         await this.emitSessionEvict(context.sessionKey, cached, "dirty_recreate");
         const recreated = await this.createTrackedSession(cached.context, () => this.options.recreateSession!({ ...cached.context, signal: context.signal }, cached.session));
@@ -186,7 +187,7 @@ export class SessionRouter {
   steer(
     sessionKey: string,
     input: { turnId: string; itemId: string; message: CanonicalMessage; allowedReadFiles?: string[]; beforeApply?: () => Promise<boolean> },
-  ): AgentSteerResult {
+  ): AgentSteerResult | Promise<AgentSteerResult> {
     const record = this.sessions.get(sessionKey);
     if (!record) return { accepted: false, reason: "no_active_turn" };
     record.lastUsedAt = this.nowMs();
@@ -196,7 +197,7 @@ export class SessionRouter {
   cancelSteer(
     sessionKey: string,
     input: { turnId: string; itemId: string },
-  ): AgentCancelSteerResult {
+  ): AgentCancelSteerResult | Promise<AgentCancelSteerResult> {
     const record = this.sessions.get(sessionKey);
     if (!record) return { cancelled: false, reason: "no_active_turn" };
     record.lastUsedAt = this.nowMs();

@@ -19,6 +19,36 @@ afterEach(cleanup);
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const loaded = () => screen.findByRole('heading', { name: 'Reports' });
 describe('team library workflow', () => {
+  it('saves native sandbox JSON and keeps an unfinished policy draft across remounts', async () => {
+    mount(); await loaded(); fireEvent.click(screen.getByRole('tab', { name: 'Teammates' })); click('New Teammate');
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Sandbox researcher' } });
+    fireEvent.change(screen.getByLabelText('System prompt'), { target: { value: 'Research carefully.' } });
+    const toggle = screen.getByLabelText('Enable sandbox for this member') as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByLabelText('Native srt rules (JSON)'), { target: { value: '{"network":' } });
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect(localStorage.getItem(DRAFT_KEY)).toContain('network'));
+    cleanup(); mount(); await screen.findByRole('dialog');
+    expect((screen.getByLabelText('Native srt rules (JSON)') as HTMLTextAreaElement).value).toBe('{"network":');
+    const policy = { network: { allowedDomains: ['api.example.test'], deniedDomains: [] }, filesystem: { denyRead: ['/private/data'], allowWrite: ['/project/results'], denyWrite: [] } };
+    fireEvent.change(screen.getByLabelText('Native srt rules (JSON)'), { target: { value: JSON.stringify(policy) } });
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false));
+    click('Save');
+    await waitFor(() => expect(mocks.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'profile_save', role: 'teammate', config: expect.objectContaining({ sandbox: policy }) })));
+  });
+  it('edits an existing member policy and saves null when the sandbox is disabled', async () => {
+    const policy = { network: { allowedDomains: [], deniedDomains: [] }, filesystem: { denyRead: [], allowWrite: ['/project/results'], denyWrite: [] } };
+    library.profiles = [leader, { ...teammate, config: { ...teammate.config, sandbox: policy } }];
+    mount(); await loaded(); fireEvent.click(screen.getByRole('tab', { name: 'Teammates' })); click('Details'); fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Edit' }));
+    expect(JSON.parse((screen.getByLabelText('Native srt rules (JSON)') as HTMLTextAreaElement).value)).toEqual(policy);
+    fireEvent.click(screen.getByLabelText('Enable sandbox for this member'));
+    expect(screen.queryByLabelText('Native srt rules (JSON)')).toBeNull();
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false));
+    click('Save');
+    await waitFor(() => expect(mocks.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'profile_save', id: teammate.id, config: expect.objectContaining({ sandbox: null }) })));
+  });
+
   it('prefills a fresh Leader prompt through both creation paths and preserves edited drafts', async () => {
     mount(); await loaded(); fireEvent.click(screen.getByRole('tab', { name: 'Leaders' })); click('New Leader');
     expect((screen.getByLabelText('System prompt') as HTMLTextAreaElement).value).toBe(DEFAULT_LEADER_PROMPT);

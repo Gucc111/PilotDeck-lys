@@ -9,7 +9,7 @@ type Property = { type: string; description: string; enum?: string[]; minimum?: 
 const stringProperty = (description: string): Property => ({ type: 'string', description });
 
 /** Caller identity is captured by the server, never accepted from model arguments. */
-export function createTeamRuntimeTools(runtime: TeamRuntime, actor: TeamRuntimeActor, _role: 'leader' | 'teammate' = 'leader'): PilotDeckToolDefinition[] {
+export function createTeamRuntimeTools(runtime: Pick<TeamRuntime, 'roster' | 'send' | 'messages' | 'turns'>, actor: TeamRuntimeActor, _role: 'leader' | 'teammate' = 'leader'): PilotDeckToolDefinition[] {
   const tool = (name: string, description: string, properties: Record<string, Property>, required: string[], readOnly: boolean, execute: (input: Input, context: PilotDeckToolRuntimeContext) => Promise<unknown>): PilotDeckToolDefinition => ({
     name, description, kind: 'custom', alwaysLoad: true,
     inputSchema: { type: 'object', additionalProperties: false, properties, required },

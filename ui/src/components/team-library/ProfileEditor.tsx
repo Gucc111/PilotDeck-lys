@@ -22,6 +22,18 @@ export function ProfileEditor({ draft, projects, models, busy, error, onChange, 
   const selectedModel = modelConfig.mode === 'model' ? models.find(item => item.provider === modelConfig.provider && item.model === modelConfig.model) : undefined;
   const selectedModelId = config.model.mode === 'model' ? modelSelectionId(config.model) : '';
   const locked = busy || Boolean(draft.submitted);
+  const sandboxEnabled = config.sandbox != null;
+  const sandboxText = draft.sandboxText ?? JSON.stringify(config.sandbox, null, 2);
+  let sandboxError = '';
+  if (sandboxEnabled) {
+    try { const value = JSON.parse(sandboxText ?? ''); if (!value || typeof value !== 'object' || Array.isArray(value)) sandboxError = t('sandboxJsonError'); }
+    catch { sandboxError = t('sandboxJsonError'); }
+  }
+  const editSandbox = (text: string) => {
+    let value = config.sandbox;
+    try { const parsed = JSON.parse(text); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) value = parsed; } catch { /* Keep incomplete JSON in the draft. */ }
+    onChange({ ...draft, sandboxText: text, config: { ...config, sandbox: value } });
+  };
   const concreteModels = models.filter(item => item.model && item.id !== 'auto' && item.id !== 'router/auto');
   useEffect(() => {
     if (locked) return;
@@ -61,8 +73,8 @@ export function ProfileEditor({ draft, projects, models, busy, error, onChange, 
         return renderEntry(item);
       })}</details>;
   };
-  return <Dialog title={`${draft.id ? t('edit') : t('createInline')} ${draft.role === 'leader' ? 'Leader' : 'Teammate'}`} busy={busy} onClose={onClose} footer={<>{draft.submitted && <button className="team-button" type="button" disabled={busy} onClick={() => onChange({ ...draft, submitted: false, requestToken: newRequestToken() })}>{t('newAttempt')}</button>}<button className="team-button" type="button" disabled={busy} onClick={onClose}>{t('discard')}</button><button className="team-button primary" type="submit" form="team-profile-form" disabled={busy}>{busy ? t('saving') : draft.submitted ? t('retry') : t('save')}</button></>}>
-    <form id="team-profile-form" className="team-fields" onSubmit={event => { event.preventDefault(); onSave(); }}>
+  return <Dialog title={`${draft.id ? t('edit') : t('createInline')} ${draft.role === 'leader' ? 'Leader' : 'Teammate'}`} busy={busy} onClose={onClose} footer={<>{draft.submitted && <button className="team-button" type="button" disabled={busy} onClick={() => onChange({ ...draft, submitted: false, requestToken: newRequestToken() })}>{t('newAttempt')}</button>}<button className="team-button" type="button" disabled={busy} onClick={onClose}>{t('discard')}</button><button className="team-button primary" type="submit" form="team-profile-form" disabled={busy || Boolean(sandboxError)}>{busy ? t('saving') : draft.submitted ? t('retry') : t('save')}</button></>}>
+    <form id="team-profile-form" className="team-fields" onSubmit={event => { event.preventDefault(); if (!sandboxError) onSave(); }}>
       <ErrorBox error={error}/>
       <Field label={t('name')}><input className="team-input" required maxLength={200} value={config.displayName} disabled={locked} onChange={e => update({ displayName: e.target.value })}/></Field>
       <Field label={t('description')}><input className="team-input" value={config.description} disabled={locked} onChange={e => update({ description: e.target.value })}/></Field>
@@ -80,6 +92,13 @@ export function ProfileEditor({ draft, projects, models, busy, error, onChange, 
           : <Field label={t('fixedWorkspace')} hint={t('leaderWorkspaceHelp')}><select className="team-input" required value={config.workspace.projectKey} disabled={locked} onChange={e => update({ workspace: { mode: 'fixed', projectKey: e.target.value } })}><option value="">{t('selectProject')}</option><ProjectOptions projects={projects} selected={config.workspace.projectKey}/></select></Field>)}</div>
       {projects.length === 0 && <div className="team-notice">{t('projectMissing')} <button type="button" className="team-button" onClick={onCreateProject}>{t('createProject')}</button></div>}
       <Field label={t('permission')}><select className="team-input" value={config.permissionMode} disabled={locked} onChange={e => update({ permissionMode: e.target.value as ProfileConfig['permissionMode'] })}><option value="default">{t('permissionDefault')}</option><option value="bypassPermissions">{t('permissionBypass')}</option></select></Field>
+      <Field label={t('sandbox')} hint={t('sandboxHelp')}>
+        <label className="team-check"><input type="checkbox" checked={sandboxEnabled} disabled={locked} onChange={event => {
+          const value = { network: { allowedDomains: [], deniedDomains: [] }, filesystem: { denyRead: [], allowWrite: [], denyWrite: [] } };
+          onChange({ ...draft, sandboxText: event.target.checked ? JSON.stringify(value, null, 2) : undefined, config: { ...config, sandbox: event.target.checked ? value : null } });
+        }}/><span>{t('sandboxEnable')}</span></label>
+        {sandboxEnabled && <><textarea className="team-input" aria-label={t('sandboxRules')} rows={16} spellCheck={false} value={sandboxText} disabled={locked} onChange={event => editSandbox(event.target.value)}/><p className="team-muted">{t('sandboxPaths')}</p>{sandboxError && <p role="alert" className="team-error">{sandboxError}</p>}</>}
+      </Field>
       {config.permissionMode === 'bypassPermissions' && <p className="team-notice team-warning">{t('bypassHelp')}</p>}
       <div>{config.workspace.mode === 'team' && projects.length > 0 && <Field label={t('inventoryProject')} hint={t('inventoryProjectHelp')}><select className="team-input" value={inventoryProject} disabled={locked} onChange={e => setInventoryProject(e.target.value)}><option value="">{t('globalCapabilities')}</option><ProjectOptions projects={projects}/></select></Field>}<p className="team-muted">{t('capabilityHelp')}</p>{inventoryError && <div className="team-notice team-error">{t('capabilityLoadError')}<ErrorBox error={inventoryError}/><button type="button" className="team-button" onClick={() => setGeneration(n => n + 1)}>{t('retry')}</button></div>}{capabilities('tools', 'tool', t('tools'))}{capabilities('skills', 'skill', t('skills'))}{capabilities('mcpServers', 'mcp', t('mcp'))}</div>
       {draft.role === 'teammate' && config.workspace.mode === 'fixed' && <FolderBrowserModal isOpen={showFolderBrowser} initialPath={config.workspace.projectKey} autoAdvanceOnSelect={false} onClose={() => setShowFolderBrowser(false)} onFolderSelected={path => { update({ workspace: { mode: 'fixed', projectKey: path } }); setShowFolderBrowser(false); }}/>}

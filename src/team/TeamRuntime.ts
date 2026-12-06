@@ -627,7 +627,7 @@ export class TeamRuntime {
     });
   }
 
-  async dispatchMessages<T>(actor: TeamRuntimeActor, input: { turnId: string; requestId: string; attemptId?: string; messageIds: string[]; hasHumanInput?: boolean }, start: (messages: TeamRuntimeMessage[]) => T): Promise<{ value: T; messages: TeamRuntimeMessage[]; attemptId: string }> {
+  async dispatchMessages<T>(actor: TeamRuntimeActor, input: { turnId: string; requestId: string; attemptId?: string; messageIds: string[]; hasHumanInput?: boolean }, start: (messages: TeamRuntimeMessage[]) => T, confirmStarted?: (value: T) => Promise<void>): Promise<{ value: T; messages: TeamRuntimeMessage[]; attemptId: string }> {
     let value!: T;
     const attemptId = input.attemptId ?? randomUUID();
     const messages = await this.mutate(async state => {
@@ -653,6 +653,8 @@ export class TeamRuntime {
       try {
         if (this.disposed) throw Object.assign(new TeamError('TEAM_RUNTIME_CLOSED', 'Team execution is shutting down.'), { requestDispatched: false });
         value = start(clone(accepted)); void Promise.resolve(value).catch(() => {});
+        // A remote executor must acknowledge the actual start before consumption.
+        await confirmStarted?.(value);
       }
       catch (caught) {
         if ((caught as { requestDispatched?: boolean }).requestDispatched === false || ['TEAM_EMPTY_BATCH', 'TEAM_MESSAGE_BATCH_TOO_LARGE'].includes((caught as { code?: string }).code ?? '')) {

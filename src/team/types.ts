@@ -1,3 +1,5 @@
+import type { SandboxRuntimeConfig } from '@anthropic-ai/sandbox-runtime';
+
 /** Reusable Leader, Teammate, and Team configuration. */
 export type ProfileRole = "leader" | "teammate";
 export type TeamModel = { mode: "model"; provider: string; model: string; reasoning?: number; speed?: number };
@@ -9,6 +11,8 @@ export type ProfileConfig = {
   workspace: { mode: "team" } | { mode: "fixed"; projectKey: string };
   capabilities: { tools: string[]; skills: string[]; mcpServers: string[]; optionalMcpServers?: string[] };
   permissionMode: "default" | "plan" | "bypassPermissions";
+  /** Native sandbox-runtime policy. Omitted or null means no OS sandbox. */
+  sandbox?: SandboxRuntimeConfig | null;
 };
 /** A configuration identity. Profiles and Teams are latest-only records. */
 export type ProfileRef = { id: string };

@@ -1,5 +1,10 @@
 import { useTranslation } from 'react-i18next';
 const en = {
+  sandbox: 'OS sandbox (srt)', sandboxEnable: 'Enable sandbox for this member', sandboxRules: 'Native srt rules (JSON)',
+  sandboxHelp: 'Disabled means no OS sandbox. Enabled runs the Agent Loop and local tools in a separate restricted process on macOS or Linux. Invalid rules or startup failures stop execution.',
+  sandboxPaths: 'Use native srt JSON. Paths refer to real shared files; no workspace copies are created. Allow the model API domains and the paths needed for transcripts, tools and runtime files. Approval prompts cannot override the sandbox.',
+  sandboxJsonError: 'Enter a valid JSON object. The server checks the srt schema when you save.', sandboxDisabled: 'Disabled',
+
   optionalMcp: "Optional: continue without this MCP if unavailable",
   inventoryProject: 'Browse capabilities from', globalCapabilities: 'Global capabilities', inventoryProjectHelp: 'This only changes the list shown below. The profile still inherits the team workspace.',
   newAttempt: 'Edit as a new attempt',
@@ -30,6 +35,11 @@ const en = {
   workspacesShared: 'Profiles may inherit this project or select their own fixed workspace. Teammates can use any local directory; Leaders must use a registered workspace. A workspace reference does not copy project files.',
 } as const;
 const zh: Record<keyof typeof en, string> = {
+  sandbox: '系统沙盒（srt）', sandboxEnable: '为此成员启用沙盒', sandboxRules: 'srt 原生规则（JSON）',
+  sandboxHelp: '关闭时不限制系统权限。开启后，Agent Loop 和本地工具会在独立的受限进程中运行，支持 macOS 和 Linux。规则错误或启动失败会停止执行。',
+  sandboxPaths: '直接填写 srt 原生 JSON。路径指向真实共享文件，不会复制工作区。请放行模型服务域名，以及会话记录、工具和运行所需的目录。普通工具审批不能绕过沙盒。',
+  sandboxJsonError: '请输入有效的 JSON 对象。保存时，服务器还会检查 srt 规则格式。', sandboxDisabled: '未启用',
+
   optionalMcp: "可选：此 MCP 不可用时允许继续执行",
   inventoryProject: '能力清单来源', globalCapabilities: '全局能力', inventoryProjectHelp: '仅切换下方展示的能力清单，角色工作区仍由 Team 提供。',
   newAttempt: '作为新尝试继续编辑',

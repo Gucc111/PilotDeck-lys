@@ -89,3 +89,20 @@ test('legacy stored profiles and embedded team profiles discard Optional and rep
   await service.execute({ action: 'profile_save', role: 'teammate', config: config('After migration'), requestToken: randomUUID() });
   await assert.doesNotReject(new TeamService(f.options).execute({ action: 'library' }));
 });
+
+test('native sandbox policies persist and fork independently; null/absent disable and typos fail', async t => {
+  const f = await fixture(t);
+  const sandbox = { network: { allowedDomains: ['api.example.com'], deniedDomains: [] }, filesystem: { denyRead: ['/private-data'], allowWrite: ['/research/experiments'], denyWrite: ['/research/raw-data'] } };
+  const save = (extra: Record<string, unknown>, id?: string) => f.service.execute({ action: 'profile_save', role: 'teammate', id, config: { ...config('Sandbox member'), ...extra }, requestToken: randomUUID() }) as Promise<AgentProfile>;
+  const saved = await save({ sandbox });
+  const fork = await f.service.execute({ action: 'profile_fork', source: { id: saved.id }, requestToken: randomUUID() }) as AgentProfile;
+  assert.deepEqual(fork.config.sandbox, sandbox);
+  await save({ sandbox: null }, saved.id);
+  const restarted = new TeamService(f.options);
+  const library = await restarted.execute({ action: 'library' }) as TeamLibrary;
+  assert.equal(library.profiles.find(p => p.id === saved.id)?.config.sandbox, null);
+  assert.deepEqual(library.profiles.find(p => p.id === fork.id)?.config.sandbox, sandbox);
+  assert.equal(Object.hasOwn((await save({})).config, 'sandbox'), false);
+  await assert.rejects(save({ sandbox: { ...sandbox, filesystem: { ...sandbox.filesystem, allowWirte: ['/'] } } }), /allowWirte/);
+  await assert.rejects(save({ sandbox: { network: { allowedDomains: 'all' } } }), /sandbox/);
+});

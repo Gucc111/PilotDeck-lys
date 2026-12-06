@@ -1,3 +1,4 @@
+import { SandboxRuntimeConfigSchema, type SandboxRuntimeConfig } from '@anthropic-ai/sandbox-runtime';
 import type { ProfileConfig, ProfileRef, TeamLibraryCommand as TeamCommand, TeamConfig } from './types.js';
 import { normalizeProfileTools } from './profileTools.js';
 
@@ -40,7 +41,7 @@ export function profileRef(value: unknown, field: string): ProfileRef {
 
 export function profileConfig(value: unknown): ProfileConfig {
   const field = 'config';
-  const data = object(value, field, ['displayName', 'description', 'systemPrompt', 'model', 'workspace', 'capabilities', 'permissionMode']);
+  const data = object(value, field, ['displayName', 'description', 'systemPrompt', 'model', 'workspace', 'capabilities', 'permissionMode', 'sandbox']);
   const model = object(data.model, 'config.model', ['mode', 'provider', 'model', 'reasoning', 'speed']);
   let resolvedModel: ProfileConfig['model'];
   if (model.mode === 'default') {
@@ -65,7 +66,19 @@ export function profileConfig(value: unknown): ProfileConfig {
   if (optionalMcpServers?.some(name => !resolvedCapabilities.mcpServers.includes(name))) fail('config.capabilities.optionalMcpServers', 'must be a subset of mcpServers');
   if (optionalMcpServers) Object.assign(resolvedCapabilities, { optionalMcpServers });
   if (data.permissionMode !== 'default' && data.permissionMode !== 'bypassPermissions') fail('config.permissionMode', 'must be default or bypassPermissions');
-  const config: ProfileConfig = { displayName: text(data.displayName, 'config.displayName', { max: 200 }).trim(), description: text(data.description, 'config.description', { empty: true, max: 10_000 }), systemPrompt: text(data.systemPrompt, 'config.systemPrompt'), model: resolvedModel, workspace: resolvedWorkspace, capabilities: resolvedCapabilities, permissionMode: data.permissionMode };
+  let sandbox: SandboxRuntimeConfig | null | undefined;
+  if (data.sandbox !== undefined && data.sandbox !== null) {
+    const parsedSandbox = SandboxRuntimeConfigSchema.safeParse(data.sandbox);
+    if (!parsedSandbox.success) {
+      const issue = parsedSandbox.error.issues[0];
+      fail(`config.sandbox${issue?.path.length ? `.${issue.path.join('.')}` : ''}`, issue?.message ?? 'is invalid');
+    }
+    rejectUnknownSandboxFields(data.sandbox, parsedSandbox.data, 'config.sandbox');
+    sandbox = parsedSandbox.data;
+  } else if (data.sandbox === null) {
+    sandbox = null;
+  }
+  const config: ProfileConfig = { displayName: text(data.displayName, 'config.displayName', { max: 200 }).trim(), description: text(data.description, 'config.description', { empty: true, max: 10_000 }), systemPrompt: text(data.systemPrompt, 'config.systemPrompt'), model: resolvedModel, workspace: resolvedWorkspace, capabilities: resolvedCapabilities, permissionMode: data.permissionMode, ...(sandbox === undefined ? {} : { sandbox }) };
   return { ...config, ...normalizeProfileTools(config) };
 }
 
@@ -103,4 +116,14 @@ export function command(value: unknown): TeamCommand {
   if (action.endsWith('_fork')) return { ...data, source: profileRef(data.source, 'command.source'), ...(data.displayName === undefined ? {} : { displayName: text(data.displayName, 'command.displayName', { max: 200 }).trim() }) } as TeamCommand;
   if (action === 'project_references') text(data.projectKey, 'command.projectKey', { max: 500 });
   return { ...data } as TeamCommand;
+}
+
+/** Native schema defaults are accepted; misspelled policy fields are not. */
+function rejectUnknownSandboxFields(input: unknown, parsed: unknown, path: string): void {
+  if (Array.isArray(input) && Array.isArray(parsed)) { input.forEach((item, i) => rejectUnknownSandboxFields(item, parsed[i], `${path}[${i}]`)); return; }
+  if (!input || typeof input !== 'object' || !parsed || typeof parsed !== 'object') return;
+  for (const [key, value] of Object.entries(input)) {
+    if (!Object.hasOwn(parsed, key)) fail(`${path}.${key}`, 'is not a sandbox-runtime setting');
+    rejectUnknownSandboxFields(value, (parsed as Record<string, unknown>)[key], `${path}.${key}`);
+  }
 }
