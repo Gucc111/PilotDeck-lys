@@ -1219,7 +1219,12 @@ export class ProjectRuntimeRegistry {
 
   private readonly sandboxSessions = new Set<SandboxedAgentSession>();
   private async createSandboxSession(context: GatewaySessionContext, role: { activation: TeamRuntimeActivation; participant: TeamRuntimeParticipant }): Promise<AgentSession> {
-    if (this._extraTools.length || this.options.modelFactory || this._sessionOverrides?.get(context.sessionKey)) throw new Error("Sandbox members cannot use in-process tool, model or session overrides.");
+    // The sandbox worker owns the built-in tools and model runtime. Global
+    // in-process extension tools (for example Cron/Always-On tools) are not
+    // copied into the worker, but their presence in the Gateway must not block
+    // unrelated sandbox members. Only reject an actual per-session override or
+    // an explicitly injected test model that the worker cannot reproduce.
+    if (this.options.modelFactory || this._sessionOverrides?.get(context.sessionKey)) throw new Error("Sandbox members cannot use in-process model or session overrides.");
     const runtime = this.resolve(role.participant.projectKey);
     const version = role.participant.mcpConfigVersion;
     const specs = (version ? this.teamMcpSnapshots.get(version) : undefined) ?? this.teamMcpSpecs(runtime, role.participant.capabilities.mcpServers);
